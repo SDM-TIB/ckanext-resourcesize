@@ -1,10 +1,15 @@
 import ckan.plugins as p
-from ckanext.resourcesize import lookup
+from ckanext.resourcesize import cli, lookup
 
 
 class ResourceSizePlugin(p.SingletonPlugin):
     """Determines the size of linked resources."""
     p.implements(p.IResourceController, inherit=True)
+    p.implements(p.IClick)
+
+    # IClick
+    def get_commands(self):
+        return cli.get_commands()
 
     # IResourceController
     # CKAN 2.10 renamed the methods of the interface; CKAN 2.9 only knows the

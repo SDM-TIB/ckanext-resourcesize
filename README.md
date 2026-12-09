@@ -56,6 +56,30 @@ Set `ckanext.resourcesize.allow_private_hosts` only if resources are hosted on y
 The size is available as `size` (in bytes) in the resource dictionaries, e.g., in the API and in templates.
 In a template, you can format it with `h.localised_filesize(res.size)`.
 
+## Updating the Sizes Regularly
+
+The command `resourcesize update` determines the size of linked resources that have none yet.
+This is useful for resources that existed before the plugin was enabled, for resources whose size could not be
+determined when they were saved (e.g., because the server was down), and for datasets created via the API with
+resources included.
+It can be run regularly, e.g., by a cron job of the CKAN user:
+
+```bash
+# every night at 3:00 (flock prevents overlapping runs)
+0 3 * * * flock -n /tmp/ckan-resource-sizes.lock /usr/lib/ckan/default/bin/ckan -c /etc/ckan/default/ckan.ini resourcesize update
+# on Sundays, also check whether the size of the files changed
+0 4 * * 0 flock -n /tmp/ckan-resource-sizes.lock /usr/lib/ckan/default/bin/ckan -c /etc/ckan/default/ckan.ini resourcesize update --all
+```
+
+The command prints a one-line summary and exits with a non-zero status if a dataset could not be updated.
+Use `--dry-run` to see what would change, `-v` to see every resource (and why a size is unknown),
+`-p <dataset id or name>` to restrict it to certain datasets, and `ckan resourcesize update --help` for the timeouts
+(they are more generous than for the lookup when saving a resource).
+If the size of a file cannot be determined, the stored size is left untouched.
+
+Datasets are updated like on a regular edit by the site user, i.e., the search index is updated and the modification
+date of a dataset changes when the size of one of its resources changed.
+
 ## Changelog
 
 If you are interested in what has changed, check out the [changelog](CHANGELOG.md).

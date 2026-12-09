@@ -9,6 +9,7 @@ import types
 
 import pytest
 
+import ckanext.resourcesize
 from ckanext.resourcesize import lookup
 
 
@@ -18,14 +19,23 @@ def plugin(monkeypatch):
     plugins.SingletonPlugin = object
     plugins.implements = lambda *args, **kwargs: None
     plugins.IResourceController = object
+    plugins.IClick = object
     ckan = types.ModuleType('ckan')
     ckan.plugins = plugins
     monkeypatch.setitem(sys.modules, 'ckan', ckan)
     monkeypatch.setitem(sys.modules, 'ckan.plugins', plugins)
+    cli = types.ModuleType('ckanext.resourcesize.cli')
+    cli.get_commands = lambda: ['the-command-group']
+    monkeypatch.setitem(sys.modules, 'ckanext.resourcesize.cli', cli)
+    monkeypatch.setattr(ckanext.resourcesize, 'cli', cli, raising=False)  # also if imported before
     sys.modules.pop('ckanext.resourcesize.plugin', None)
     module = importlib.import_module('ckanext.resourcesize.plugin')
     yield module.ResourceSizePlugin()
     sys.modules.pop('ckanext.resourcesize.plugin', None)
+
+
+def test_the_command_group_is_provided(plugin):
+    assert plugin.get_commands() == ['the-command-group']
 
 
 @pytest.fixture
