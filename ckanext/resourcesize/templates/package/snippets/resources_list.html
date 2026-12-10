@@ -1,0 +1,27 @@
+{% ckan_extends %}
+
+{#
+  Overall size of the dataset: the sum of the sizes of all resources whose size
+  is known. If the size of some resources is unknown, the sum is only a lower
+  bound, which is indicated by a leading "≥".
+  The heading itself is not in a block (neither in CKAN nor in the theme), so the
+  total is shown in the block with the list.
+#}
+
+{% block resource_list %}
+  {% set size_total = namespace(bytes=0, known=0) %}
+  {% for resource in resources or [] %}
+    {% set resource_bytes = resource.size | int(0) %}
+    {% if resource_bytes > 0 %}
+      {% set size_total.bytes = size_total.bytes + resource_bytes %}
+      {% set size_total.known = size_total.known + 1 %}
+    {% endif %}
+  {% endfor %}
+  {% if size_total.known %}
+    {% asset 'ckanext-resourcesize/resource-size-css' %}
+    <p class="dataset-size text-muted">
+      {{- _('Total size') }}: {% if size_total.known < (resources | length) %}≥ {% endif %}{{ h.localised_filesize(size_total.bytes) -}}
+    </p>
+  {% endif %}
+  {{ super() }}
+{% endblock %}

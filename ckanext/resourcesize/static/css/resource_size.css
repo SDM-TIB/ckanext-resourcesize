@@ -3,3 +3,10 @@
   font-size: 12px;
   white-space: nowrap;
 }
+
+#dataset-resources .dataset-size {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: normal;
+  white-space: nowrap;
+}
