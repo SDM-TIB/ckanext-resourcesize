@@ -6,12 +6,14 @@ For resources that merely *link* to a file somewhere else the field stays
 empty. This module finds out the size of the remote file:
 
 1. A ``HEAD`` request is sent and the ``Content-Length`` header is used.
-2. If the server does not tell the size (or does not support ``HEAD``), the
-   file is requested with ``GET`` and streamed. The bytes are only counted and
-   immediately discarded: nothing is written to disk and at most one chunk
-   (``CHUNK_SIZE``) is held in memory at any time.
-3. If that fails as well (error, time budget or ``max_bytes`` exceeded) the
-   size stays blank, i.e. ``None`` is returned.
+2. Only if the stream fallback is enabled (it is not by default, see
+   ``ckanext.resourcesize.stream_fallback``) and the server does not
+   tell the size (or does not support ``HEAD``), the file is requested with
+   ``GET`` and streamed. The bytes are only counted and immediately discarded:
+   nothing is written to disk and at most one chunk (``CHUNK_SIZE``) is held in
+   memory at any time.
+3. If that is disabled or fails as well (error, time budget or ``max_bytes``
+   exceeded) the size stays blank, i.e. ``None`` is returned.
 
 The module deliberately does not import CKAN at module level, so that the
 lookup logic can be used and tested on its own. The CKAN specific parts
@@ -27,7 +29,10 @@ against DNS rebinding; use network level egress rules if that is a concern.
 
 Known limitation: while streaming, the time budget is checked between chunks.
 A server that trickles data extremely slowly can therefore keep a lookup busy
-longer than ``total_timeout``.
+longer than ``total_timeout``. This is one reason why the stream fallback is
+disabled by default. If you want it, consider enabling it only for the periodic
+job (``ckan resourcesize update --stream-fallback``) and not for the
+lookup that happens whenever a resource is saved in the web interface.
 """
 import ipaddress
 import logging
@@ -138,14 +143,18 @@ def _count_stream(response, max_bytes, deadline):
 
 
 def get_remote_size(url, timeout=DEFAULT_TIMEOUT, total_timeout=DEFAULT_TOTAL_TIMEOUT,
-                    max_bytes=DEFAULT_MAX_BYTES, allow_private_hosts=False):
-    # type: (str, float, float, int, bool) -> Optional[int]
+                    max_bytes=DEFAULT_MAX_BYTES, allow_private_hosts=False,
+                    stream_fallback=False):
+    # type: (str, float, float, int, bool, bool) -> Optional[int]
     """Return the size in bytes of the file at ``url`` or None if unknown.
 
     :param timeout: seconds to wait for connecting/reading (per operation)
     :param total_timeout: wall-clock budget in seconds for the whole lookup
     :param max_bytes: when counting a stream, give up after this many bytes
     :param allow_private_hosts: also request non-public addresses
+    :param stream_fallback: if the ``HEAD`` request does not give the size,
+        request the file with ``GET`` and count its bytes. If False, no ``GET``
+        request is sent at all and the size stays unknown (None).
     """
     deadline = time.monotonic() + total_timeout
     session = requests.Session()
@@ -166,6 +175,10 @@ def get_remote_size(url, timeout=DEFAULT_TIMEOUT, total_timeout=DEFAULT_TOTAL_TI
             raise
         except requests.RequestException as e:
             log.debug('HEAD request for %s failed: %s', url, e)
+
+        if not stream_fallback:
+            log.info('HEAD request for %s did not give the size; the stream fallback is disabled', url)
+            return None
 
         # 2. GET request; use the announced size if there is one, else count bytes
         response = _request(session, 'GET', url, timeout, deadline, allow_private_hosts, stream=True)
@@ -286,6 +299,7 @@ def get_options():
         'total_timeout': number('total_timeout', DEFAULT_TOTAL_TIMEOUT, float),
         'max_bytes': number('max_bytes', DEFAULT_MAX_BYTES, int),
         'allow_private_hosts': toolkit.asbool(config.get(CONFIG_PREFIX + 'allow_private_hosts', False)),
+        'stream_fallback': toolkit.asbool(config.get(CONFIG_PREFIX + 'stream_fallback', False)),
     }
 
 

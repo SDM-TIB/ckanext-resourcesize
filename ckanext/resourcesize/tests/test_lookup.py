@@ -6,9 +6,11 @@ Run them with ``pytest ckanext/resourcesize/tests``.
 """
 import gzip
 import io
+import sys
 import threading
 import time
 import tracemalloc
+import types
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
@@ -140,6 +142,7 @@ def clear_hits():
 
 def size(url, **kwargs):
     kwargs.setdefault('allow_private_hosts', True)  # the test server is on localhost
+    kwargs.setdefault('stream_fallback', True)  # disabled by default, tested separately
     return get_remote_size(url, **kwargs)
 
 
@@ -203,6 +206,62 @@ def test_streaming_keeps_little_in_memory(base):
     finally:
         tracemalloc.stop()
     assert peak < 4 * 1024 * 1024  # file has 16 MiB
+
+
+# -- stream fallback (disabled by default) ------------------------------------
+
+@pytest.mark.parametrize('path', ['/no-length', '/head-zero', '/head-405', '/gzip', '/missing', '/endless'])
+def test_without_stream_fallback_a_failed_head_request_leaves_size_blank(base, path):
+    # The default: no GET request at all, not even to read a Content-Length
+    assert get_remote_size(base + path, allow_private_hosts=True) is None
+    assert Handler.hits and all(method == 'HEAD' for method, _ in Handler.hits)
+
+
+def test_without_stream_fallback_head_is_enough_if_it_reports_the_size(base):
+    assert get_remote_size(base + '/fixed', allow_private_hosts=True, stream_fallback=False) == 1234
+    assert get_remote_size(base + '/redirect', allow_private_hosts=True, stream_fallback=False) == 1234
+    assert all(method == 'HEAD' for method, _ in Handler.hits)
+
+
+def test_stream_fallback_is_disabled_by_default_in_the_signature():
+    import inspect
+    assert inspect.signature(get_remote_size).parameters['stream_fallback'].default is False
+
+
+@pytest.fixture
+def ckan_config(monkeypatch):
+    """Stand-ins for the parts of CKAN used to read the configuration."""
+    config = {}
+    common = types.ModuleType('ckan.common')
+    common.config = config
+    plugins = types.ModuleType('ckan.plugins')
+    plugins.toolkit = types.SimpleNamespace(asbool=lambda v: str(v).strip().lower() in ('true', 'yes', '1', 'on'))
+    ckan = types.ModuleType('ckan')
+    ckan.common, ckan.plugins = common, plugins
+    for name, module in (('ckan', ckan), ('ckan.common', common), ('ckan.plugins', plugins)):
+        monkeypatch.setitem(sys.modules, name, module)
+    return config
+
+
+def test_stream_fallback_option_is_disabled_by_default(ckan_config):
+    assert lookup.get_options()['stream_fallback'] is False
+
+
+@pytest.mark.parametrize('value,expected', [('true', True), ('True', True), ('false', False),
+                                            ('', False), ('nonsense', False)])
+def test_stream_fallback_option_can_be_configured(ckan_config, value, expected):
+    ckan_config['ckanext.resourcesize.stream_fallback'] = value
+    assert lookup.get_options()['stream_fallback'] is expected
+
+
+@pytest.mark.parametrize('configured', [False, True])
+def test_hook_passes_the_stream_fallback_option_on(monkeypatch, configured):
+    seen = {}
+    monkeypatch.setattr(lookup, 'get_options', lambda: {'stream_fallback': configured})
+    monkeypatch.setattr(lookup, 'get_remote_size', lambda url, **kwargs: seen.update(kwargs) or 5)
+    resource = link()
+    lookup.update_size_before_save(resource)
+    assert seen == {'stream_fallback': configured} and resource['size'] == 5
 
 
 # -- protection against requests to internal services -------------------------

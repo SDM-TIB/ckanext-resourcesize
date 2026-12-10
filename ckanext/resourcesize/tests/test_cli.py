@@ -156,7 +156,7 @@ def test_datasets_can_be_selected_by_name_or_id(env):
 def test_dry_run_does_not_change_anything(env):
     result = env.run('--dry-run')
     assert result.exit_code == 0
-    assert result.output.strip() == '5 resources checked: 4 would be updated, 0 unchanged, 1 with unknown size'
+    assert result.output.strip() == '5 resources checked: 3 would be updated, 0 unchanged, 2 with unknown size'
     assert env.updated == []
     assert env.sizes()['r1'] is None
 
@@ -164,11 +164,12 @@ def test_dry_run_does_not_change_anything(env):
 def test_sizes_are_stored_per_dataset(env):
     result = env.run()
     assert result.exit_code == 0
-    assert result.output.strip() == '5 resources checked: 4 updated, 0 unchanged, 1 with unknown size'
+    assert result.output.strip() == '5 resources checked: 3 updated, 0 unchanged, 2 with unknown size'
     assert sorted(env.updated) == ['p1', 'p2', 'p5']  # one update for each dataset, not for each resource
     sizes = env.sizes()
-    assert (sizes['r1'], sizes['r2'], sizes['r8'], sizes['r11']) == (1234, 300000, 1234, 1234)
-    assert sizes['r7'] is None  # unknown
+    assert (sizes['r1'], sizes['r8'], sizes['r11']) == (1234, 1234, 1234)
+    assert sizes['r2'] is None  # HEAD does not report the size and the stream fallback is disabled
+    assert sizes['r7'] is None  # does not exist
     assert sizes['r3'] == 500  # not checked without --all
     assert sizes['r4'] is sizes['r5'] is sizes['r6'] is sizes['r9'] is sizes['r10'] is None
 
@@ -178,7 +179,7 @@ def test_a_failing_dataset_does_not_stop_the_others(env):
     result = env.run()
     assert result.exit_code == 1
     assert 'Could not update the dataset p5' in result.output
-    assert result.output.strip().endswith('1 with unknown size, 1 failed')
+    assert result.output.strip().endswith('2 with unknown size, 1 failed')
     assert env.sizes()['r1'] == 1234 and env.sizes()['r11'] is None
 
 
@@ -186,8 +187,8 @@ def test_the_next_run_only_checks_what_is_still_unknown(env):
     env.run()
     Handler.hits.clear()
     result = env.run()
-    assert result.output.strip() == '1 resources checked: 0 updated, 0 unchanged, 1 with unknown size'
-    assert {path for _, path in Handler.hits} == {'/missing'}
+    assert result.output.strip() == '2 resources checked: 0 updated, 0 unchanged, 2 with unknown size'
+    assert {path for _, path in Handler.hits} == {'/no-length', '/missing'}
 
 
 def test_all_refreshes_outdated_sizes_but_keeps_sizes_that_cannot_be_checked(env):
@@ -195,10 +196,39 @@ def test_all_refreshes_outdated_sizes_but_keeps_sizes_that_cannot_be_checked(env
     env.session.commit()
     result = env.run('--all', '-p', 'ds1')
     assert result.exit_code == 0
-    assert result.output.strip() == '4 resources checked: 3 updated, 0 unchanged, 1 with unknown size'
+    assert result.output.strip() == '4 resources checked: 2 updated, 0 unchanged, 2 with unknown size'
     sizes = env.sizes()
     assert sizes['r3'] == 1234  # was 500
     assert sizes['r7'] == 99  # the file is gone; the old size stays
+
+
+# -- stream fallback -------------------------------------------------------------
+
+def test_the_stream_fallback_is_disabled_by_default(env):
+    env.run()
+    assert Handler.hits and all(method == 'HEAD' for method, _ in Handler.hits)
+
+
+def test_the_stream_fallback_can_be_enabled_in_the_configuration(env):
+    env.config['ckanext.resourcesize.stream_fallback'] = 'true'
+    result = env.run()
+    assert result.output.strip() == '5 resources checked: 4 updated, 0 unchanged, 1 with unknown size'
+    assert env.sizes()['r2'] == 300000
+    assert ('GET', '/no-length') in Handler.hits
+
+
+def test_the_stream_fallback_can_be_enabled_for_a_single_run(env):
+    result = env.run('--stream-fallback')  # not enabled in the configuration
+    assert result.output.strip() == '5 resources checked: 4 updated, 0 unchanged, 1 with unknown size'
+    assert env.sizes()['r2'] == 300000
+
+
+def test_the_stream_fallback_can_be_disabled_for_a_single_run(env):
+    env.config['ckanext.resourcesize.stream_fallback'] = 'true'
+    result = env.run('--no-stream-fallback')
+    assert result.output.strip() == '5 resources checked: 3 updated, 0 unchanged, 2 with unknown size'
+    assert env.sizes()['r2'] is None
+    assert all(method == 'HEAD' for method, _ in Handler.hits)
 
 
 def test_verbose_reports_every_resource(env):

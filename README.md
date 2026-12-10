@@ -22,11 +22,13 @@ After installing the plugin, add `resource_size` to the plugins in your `ckan.in
 
 ## Configuration Options
 
+- `ckanext.resourcesize.stream_fallback` count the bytes of the file by streaming it if the `HEAD` request does not provide the size
+  - Default: `false`; the size is left blank if the `HEAD` request does not provide it
 - `ckanext.resourcesize.timeout` seconds to wait for connecting to/reading from a server
   - Default: `5`
 - `ckanext.resourcesize.total_timeout` seconds the whole lookup, including streaming, may take
   - Default: `15`
-- `ckanext.resourcesize.max_bytes` give up counting the bytes of a stream after this many bytes
+- `ckanext.resourcesize.max_bytes` give up counting the bytes of a stream after this many bytes (only used with `ckanext.resourcesize.stream_fallback`)
   - Default: `1073741824` (1 GiB)
 - `ckanext.resourcesize.allow_private_hosts` also request URLs pointing to non-public addresses
   - Default: `false`
@@ -37,9 +39,10 @@ Whenever a resource that links to an `http(s)` URL is created or updated, the si
 and stored in the `size` field of the resource:
 
 1. A `HEAD` request is sent and the `Content-Length` header is used.
-2. If that does not provide a size (or `HEAD` is not supported), the file is requested and the bytes are counted while
+2. Only if the stream fallback is enabled (it is **disabled by default**, see `ckanext.resourcesize.stream_fallback`)
+   and `HEAD` did not provide a size (or is not supported), the file is requested and the bytes are counted while
    streaming. Nothing is stored on disk and only a small chunk (64 KiB) is held in memory at a time.
-3. If this fails as well, the size is left blank.
+3. If this is disabled or fails as well, the size is left blank.
 
 Only resources that are links are handled: uploaded files (CKAN determines their size itself) and, e.g., resources
 of the DataStore are not touched.
@@ -48,6 +51,11 @@ If the URL of a resource is changed, its size is determined again; if that is no
 size is removed.
 Looking up the size never prevents a resource from being saved.
 Datasets created via `package_create` with resources included in the request do not trigger the lookup.
+
+Many servers do not report the size in response to a `HEAD` request.
+Counting the bytes is the only way to find out the size of such files, but it means downloading them (without
+storing them) while the user waits for the resource to be saved, so it is disabled by default.
+You might want to enable it only for the periodic job described below (`--stream-fallback`).
 
 Since users provide the URLs, only public addresses are requested (including redirects), so that the CKAN server
 cannot be used to probe internal services.
@@ -71,6 +79,9 @@ It can be run regularly, e.g., by a cron job of the CKAN user:
 0 4 * * 0 flock -n /tmp/ckan-resource-sizes.lock /usr/lib/ckan/default/bin/ckan -c /etc/ckan/default/ckan.ini resourcesize update --all
 ```
 
+The command follows the `ckanext.resourcesize.stream_fallback` setting; use `--stream-fallback` or
+`--no-stream-fallback` to override it for a run, e.g., to count the bytes only in the nightly job but not when
+resources are saved.
 The command prints a one-line summary and exits with a non-zero status if a dataset could not be updated.
 Use `--dry-run` to see what would change, `-v` to see every resource (and why a size is unknown),
 `-p <dataset id or name>` to restrict it to certain datasets, and `ckan resourcesize update --help` for the timeouts

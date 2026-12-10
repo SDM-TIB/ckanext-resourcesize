@@ -60,6 +60,9 @@ def _store_sizes(package_id, sizes, user):
 @click.option('-p', '--package_id', 'package_ids', multiple=True,
               help='Only check the resources of this dataset (id or name); can be given multiple times.')
 @click.option('--dry-run', is_flag=True, help='Only show what would be changed.')
+@click.option('--stream-fallback/--no-stream-fallback', default=None,
+              help='If the HEAD request does not report the size, count the bytes of the file instead. '
+                   'Default: the stream_fallback setting of ckan.ini (off unless configured).')
 @click.option('--timeout', type=float, default=30, show_default=True,
               help='Seconds to wait for connecting to/reading from a server.')
 @click.option('--total-timeout', type=float, default=900, show_default=True,
@@ -67,14 +70,15 @@ def _store_sizes(package_id, sizes, user):
 @click.option('--max-bytes', type=int, default=20 * 1024 ** 3, show_default=True,
               help='Give up counting the bytes of a stream after this many bytes.')
 @click.option('-v', '--verbose', is_flag=True, help='Report on every resource and why a size is unknown.')
-def update(update_all, package_ids, dry_run, timeout, total_timeout, max_bytes, verbose):
+def update(update_all, package_ids, dry_run, stream_fallback, timeout, total_timeout, max_bytes, verbose):
     """
     Determine the size of linked resources.
 
-    A HEAD request is sent for every linked (not uploaded) resource; if the
-    server does not report the size, the file is streamed and the bytes are
-    counted (nothing is stored). If that does not work either, the resource
-    is left as it is. Suitable to be run regularly, e.g. by a cron job:
+    A HEAD request is sent for every linked (not uploaded) resource. If the
+    server does not report the size and the stream fallback is enabled, the
+    file is streamed and the bytes are counted (nothing is stored). If no size
+    can be determined, the resource is left as it is. Suitable to be run
+    regularly, e.g. by a cron job:
 
     \b
     ckan -c /etc/ckan/default/ckan.ini resourcesize update
@@ -87,7 +91,9 @@ def update(update_all, package_ids, dry_run, timeout, total_timeout, max_bytes, 
         click.secho('No linked resources to check', fg='green')
         return
 
-    allow_private_hosts = lookup.get_options()['allow_private_hosts']
+    options = lookup.get_options()
+    if stream_fallback is None:
+        stream_fallback = options['stream_fallback']
     counts = Counter()
     user = None
 
@@ -97,7 +103,8 @@ def update(update_all, package_ids, dry_run, timeout, total_timeout, max_bytes, 
             counts['checked'] += 1
             size = lookup.get_remote_size(resource.url, timeout=timeout,
                                           total_timeout=total_timeout, max_bytes=max_bytes,
-                                          allow_private_hosts=allow_private_hosts)
+                                          allow_private_hosts=options['allow_private_hosts'],
+                                          stream_fallback=stream_fallback)
             if size is None:
                 counts['unknown'] += 1
                 if verbose:
