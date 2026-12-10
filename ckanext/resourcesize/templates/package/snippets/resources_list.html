@@ -19,9 +19,21 @@
   {% endfor %}
   {% if size_total.known %}
     {% asset 'ckanext-resourcesize/resource-size-css' %}
-    <p class="dataset-size text-muted">
+    <span id="dataset-size" class="dataset-size text-muted">
       {{- _('Total size') }}: {% if size_total.known < (resources | length) %}≥ {% endif %}{{ h.localised_filesize(size_total.bytes) -}}
-    </p>
+    </span>
   {% endif %}
   {{ super() }}
+  {% if size_total.known %}
+    <script>
+      {# Move the total size into the heading. If the heading is not found, the label stays where it was rendered. #}
+      (function () {
+        let lbl = document.getElementById('dataset-size');
+        let heading = document.querySelector('section#dataset-resources.resources h2');
+        if (lbl && heading) {
+          heading.insertBefore(lbl, heading.firstChild.nextSibling);
+        }
+      })();
+    </script>
+  {% endif %}
 {% endblock %}
