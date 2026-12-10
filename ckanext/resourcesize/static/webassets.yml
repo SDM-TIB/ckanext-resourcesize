@@ -1,0 +1,4 @@
+resource-size-css:
+  output: ckanext-resourcesize/%(version)s_resourcesize.css
+  contents:
+    - css/resource_size.css

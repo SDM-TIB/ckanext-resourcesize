@@ -1,0 +1,16 @@
+{% ckan_extends %}
+
+{#
+  Show the file size of a resource next to its title in the resource list.
+  The size is read from the resource's `size` field (in bytes).
+  Nothing is rendered if the size is unknown (or not a positive number).
+#}
+
+{% block resource_item_title %}
+  {{ super() }}
+  {% set size_bytes = res.size | int(0) %}
+  {% if size_bytes > 0 %}
+    {% asset 'ckanext-resourcesize/resource-size-css' %}
+    <span class="resource-size text-muted">{{ h.localised_filesize(size_bytes) }}</span>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+.resource-item .resource-size {
+  margin-left: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}

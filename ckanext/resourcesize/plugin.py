@@ -1,11 +1,18 @@
 import ckan.plugins as p
+import ckan.plugins.toolkit as toolkit
 from ckanext.resourcesize import cli, lookup
 
 
 class ResourceSizePlugin(p.SingletonPlugin):
     """Determines the size of linked resources."""
+    p.implements(p.IConfigurer, inherit=True)
     p.implements(p.IResourceController, inherit=True)
     p.implements(p.IClick)
+
+    # IConfigurer
+    def update_config(self, config_):
+        toolkit.add_template_directory(config_, 'templates')
+        toolkit.add_resource('static', 'ckanext-resourcesize')
 
     # IClick
     def get_commands(self):
