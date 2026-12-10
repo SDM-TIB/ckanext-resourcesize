@@ -8,5 +8,21 @@ setup(
     entry_points='''
         [ckan.plugins]
         resource_size=ckanext.resourcesize.plugin:ResourceSizePlugin
+        
+        [babel.extractors]
+        ckan=ckan.lib.extract:extract_ckan
     ''',
+
+    # If you are changing from the default layout of your extension, you may
+    # have to change the message extractors, you can read more about babel
+    # message extraction at
+    # http://babel.pocoo.org/docs/messages/#extraction-method-mapping-and-configuration
+    message_extractors={
+        'ckanext': [
+            ('**.py', 'python', None),
+            ('**.js', 'javascript', None),
+            ('**/templates/**.jinja2', 'ckan', None),
+            ('**/templates/**.html', 'ckan', None),
+        ],
+    }
 )
