@@ -4,9 +4,10 @@
 
 # Resource Size
 
-`ckanext-resourcesize` is a CKAN extension that determines the size of linked resources.
+`ckanext-resourcesize` is a CKAN extension that shows the size of the resources as well as the total size of a
+dataset on the page of the dataset.
 CKAN stores the size of files that are uploaded, but not of resources that only link to a file somewhere else.
-This extension fills in the size of the latter, so that it can be displayed together with the resource.
+This extension determines the size of linked resources and fills in the size. 
 
 ## Installation
 
@@ -61,8 +62,45 @@ Since users provide the URLs, only public addresses are requested (including red
 cannot be used to probe internal services.
 Set `ckanext.resourcesize.allow_private_hosts` only if resources are hosted on your internal network.
 
-The size is available as `size` (in bytes) in the resource dictionaries, e.g., in the API and in templates.
-In a template, you can format it with `h.localised_filesize(res.size)`.
+The size is stored in the `size` field (in bytes) of the resource and is, therefore, also available in the API.
+
+## Displaying the Size
+
+The plugin shows the size on the page of a dataset by extending two snippets of CKAN:
+
+- `package/snippets/resource_item.html`: the size of each resource is shown next to its title, e.g., `12.3 MiB`.
+  This is done for all resources with a known size, i.e., for linked resources as well as for uploaded files.
+- `package/snippets/resources_list.html`: the total size of the dataset, i.e., the sum of the sizes of all of its
+  resources, is shown in the heading of the resource list, e.g., `Data and Resources Total size: 1.2 GiB`.
+  If the size of some of the resources is unknown, the total is only a lower bound, which is marked with a leading `≥`.
+
+Nothing is shown for a resource whose size is unknown, and no total is shown if the size of none of the resources is
+known.
+The sizes are formatted by the CKAN helper `h.localised_filesize` in binary units (`512 bytes`, `3.4 KiB`, `1.2 GiB`,
+etc.) using the number format of the language of the user.
+You can use it in your own templates as well, e.g., `h.localised_filesize(res.size)`.
+The size is not shown on the page of an individual resource or in the search results (CKAN itself does not show it
+there either).
+
+The heading of the resource list is not part of a template block that a plugin could extend.
+Hence, the total size is rendered in front of the list and moved into the heading by a few lines of JavaScript.
+If JavaScript is not available (or blocked, e.g., by a Content Security Policy), the total size is shown above the
+list instead.
+
+The style is defined in `static/css/resource_size.css`, which is provided as the web asset
+`ckanext-resourcesize/resource-size-css`.
+It is only included in pages on which a size is shown.
+The size of a resource has the CSS class `resource-size` and the total size of the dataset the class `dataset-size`,
+so you can adjust their appearance in your theme.
+The label "Total size" is translatable; a German translation is included.
+
+The templates use `{% ckan_extends %}`, so they can be combined with other customizations of the same snippets as long
+as these use `{% ckan_extends %}` as well.
+If a theme or another plugin replaces the snippets completely, the template of the plugin that is listed first in
+`ckan.plugins` is used.
+In that case, list `resource_size` before the other plugin and make sure that its snippets contain the blocks
+`resource_item_title` and `resource_list`, as the ones of CKAN do.
+If no size is shown at all, check the order of the plugins first.
 
 ## Updating the Sizes Regularly
 
@@ -107,3 +145,6 @@ The tests do not need CKAN:
 pip install pytest
 python3 -m pytest
 ```
+
+The translations can be managed with the `Makefile` (`make extract`, `make update`, and `make compile`).
+However, CKAN and its dependencies must be installed in the same environment for the commands to work.
