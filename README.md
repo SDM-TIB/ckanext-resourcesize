@@ -21,6 +21,11 @@ pip install -r ./ckanext-resourcesize/requirements.txt
 
 After installing the plugin, add `resource_size` to the plugins in your `ckan.ini`.
 
+> [!NOTE]
+> If you have `ckanext-scheming` installed or if you are using another extension for theming your instance,
+> you have to mention `resource_size` before the scheming and/or theme extension in your `ckan.ini`.
+> Otherwise they may override the changes of the resource size plugin.
+
 ## Configuration Options
 
 - `ckanext.resourcesize.stream_fallback` count the bytes of the file by streaming it if the `HEAD` request does not provide the size
