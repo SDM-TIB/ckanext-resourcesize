@@ -1,4 +1,4 @@
-# Makefile for managing the translations of ckanext-fedorkg
+# Makefile for managing the translations of ckanext-resourcesize
 
 .PHONY: help extract update compile
 

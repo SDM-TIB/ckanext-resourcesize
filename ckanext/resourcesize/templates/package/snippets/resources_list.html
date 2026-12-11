@@ -31,7 +31,9 @@
         let lbl = document.getElementById('dataset-size');
         let heading = document.querySelector('section#dataset-resources.resources h2');
         if (lbl && heading) {
-          heading.insertBefore(lbl, heading.firstChild.nextSibling);
+          let next = heading.firstChild.nextSibling;
+          heading.insertBefore(document.createTextNode(' '), next);
+          heading.insertBefore(lbl, next);
         }
       })();
     </script>
